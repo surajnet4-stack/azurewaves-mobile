@@ -17,6 +17,11 @@ on the phone. Warm amber look, small APK (about 1.6 MB), low RAM.
 - **Local** – audio files on the phone, as a second tab (Songs, Albums, Artists, Folders).
 - **Playlists** – Liked Songs, own playlists (rename, delete, reorder, add/remove songs) and saved
   YouTube Music albums and playlists. All saved on the device with DataStore.
+- **Share playlists** – on a playlist menu tap **Share** to get a short code (`AWPL1.…`) that holds
+  the playlist name and its YouTube songs, compressed and Base64URL-encoded. The sender's short UID
+  (like `AW-7K3M`) is shown beside it. **Playlists › Import from code** reads a code, shows the name
+  and song count, and saves it as a new playlist. No server, works offline. The exact format is in
+  [docs/playlist-share-code.md](docs/playlist-share-code.md) so the desktop app can match it.
 - **Settings** – warm accent colours, equalizer presets, local rescan, About.
 - **Widgets** – small (2x2) and medium (4x2) home screen widgets with cover, title, artist,
   play/pause and next.
@@ -49,6 +54,8 @@ The CI workflow in `.github/workflows/android.yml` builds the same APK on every 
 - `ScreenshotTest` (Robolectric, native graphics) renders each screen and the widgets at
   1080x1920 and 720x1600 and writes PNGs to `app/build/screenshots`.
 - `LiveApiTest` calls the real YouTube Music endpoints through the app's own code (needs internet).
+- `PlaylistShareTest` checks the share code format: round trip, the fixed test vector from the doc,
+  local songs left out, and friendly errors for broken, old or foreign codes.
 
 ## Known limits
 

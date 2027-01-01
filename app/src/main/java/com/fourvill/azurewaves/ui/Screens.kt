@@ -2,13 +2,20 @@ package com.fourvill.azurewaves.ui
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.Editable
+import android.text.InputType
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
@@ -21,6 +28,8 @@ import com.fourvill.azurewaves.Prefs
 import com.fourvill.azurewaves.R
 import com.fourvill.azurewaves.data.Collection
 import com.fourvill.azurewaves.data.LibraryRepo
+import com.fourvill.azurewaves.data.Playlist
+import com.fourvill.azurewaves.data.PlaylistShare
 import com.fourvill.azurewaves.data.ResultItem
 import com.fourvill.azurewaves.data.Store
 import com.fourvill.azurewaves.data.Track
@@ -145,6 +154,162 @@ fun showTrackMenu(
         .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
         .setNegativeButton("Close", null)
         .show()
+}
+
+// ---------------------------------------------------------------------------
+// Playlist share codes: share a playlist, import a playlist (no server, works offline)
+// ---------------------------------------------------------------------------
+
+private fun copyToClipboard(act: Activity, label: String, text: String) {
+    val cm = act.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    cm.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+/** Shows the share code of a playlist, with the user's own short UID beside it. */
+fun showSharePlaylistDialog(act: Activity, p: Playlist) {
+    val accent = Prefs.accentColor()
+    val count = PlaylistShare.shareableCount(p.tracks)
+    if (count == 0) {
+        AlertDialog.Builder(act)
+            .setTitle("Share \"${p.name}\"")
+            .setMessage("This playlist has no YouTube Music songs to share. Local files stay on this phone and are not shared.")
+            .setPositiveButton("OK", null)
+            .show()
+        return
+    }
+    val uid = Prefs.uid()
+    val code = PlaylistShare.encode(p.name, uid, p.tracks)
+    val skipped = p.tracks.size - count
+
+    val box = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(Ui.dp(act, 20), Ui.dp(act, 8), Ui.dp(act, 20), 0)
+    }
+    val uidRow = LinearLayout(act).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    uidRow.addView(Ui.tv(act, "Your UID", 13f, Prefs.DIM))
+    uidRow.addView(Ui.tv(act, uid.ifEmpty { "AW-????" }, 18f, accent, medium = true).apply {
+        setPadding(Ui.dp(act, 10), 0, 0, 0)
+        setTextIsSelectable(true)
+    })
+    box.addView(uidRow)
+    box.addView(Ui.tv(act, "Playlist code · $count ${if (count == 1) "song" else "songs"}", 13f, Prefs.DIM).apply {
+        setPadding(0, Ui.dp(act, 12), 0, Ui.dp(act, 4))
+    })
+    box.addView(Ui.tv(act, code, 14f, Prefs.INK).apply {
+        typeface = Typeface.MONOSPACE
+        setTextIsSelectable(true)
+        maxLines = 8
+        ellipsize = TextUtils.TruncateAt.END
+        background = act.getDrawable(R.drawable.bg_search)
+        setPadding(Ui.dp(act, 12), Ui.dp(act, 10), Ui.dp(act, 12), Ui.dp(act, 10))
+        setLineSpacing(0f, 1.2f)
+    })
+    box.addView(Ui.tv(act, "Give this code to the other AzureWaves user. They open Playlists › Import from code and paste it. It works without internet. The Copy button copies the full code.", 12.5f, Prefs.DIM).apply {
+        setPadding(0, Ui.dp(act, 10), 0, 0)
+        setLineSpacing(0f, 1.2f)
+    })
+    if (skipped > 0) {
+        box.addView(Ui.tv(act, "$skipped local ${if (skipped == 1) "file stays" else "files stay"} on this phone and ${if (skipped == 1) "is" else "are"} not in the code.", 12f, Prefs.MUTED).apply {
+            setPadding(0, Ui.dp(act, 8), 0, 0)
+        })
+    }
+    AlertDialog.Builder(act)
+        .setTitle("Share \"${p.name}\"")
+        .setView(box)
+        .setPositiveButton("Copy code") { _, _ ->
+            copyToClipboard(act, "AzureWaves playlist code", code)
+            Ui.toast(act, "Code copied")
+        }
+        .setNegativeButton("Close", null)
+        .show()
+}
+
+/** Paste a share code, see the playlist name and song count, then save it as a new playlist. */
+fun showImportPlaylistDialog(act: Activity) {
+    val errorColor = 0xFFD98C7A.toInt()
+    val box = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(Ui.dp(act, 20), Ui.dp(act, 8), Ui.dp(act, 20), 0)
+    }
+    val input = EditText(act).apply {
+        hint = "Paste the code here (starts with AWPL1.)"
+        setHintTextColor(Prefs.DIM)
+        setTextColor(Prefs.INK)
+        textSize = 14f
+        typeface = Typeface.MONOSPACE
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        background = act.getDrawable(R.drawable.bg_search)
+        setPadding(Ui.dp(act, 12), Ui.dp(act, 10), Ui.dp(act, 12), Ui.dp(act, 10))
+        minLines = 3
+        maxLines = 5
+        gravity = Gravity.TOP or Gravity.START
+    }
+    val preview = Ui.tv(act, "", 13.5f, Prefs.DIM).apply {
+        setPadding(0, Ui.dp(act, 10), 0, 0)
+        setLineSpacing(0f, 1.2f)
+    }
+    box.addView(input)
+    box.addView(preview)
+
+    val dialog = AlertDialog.Builder(act)
+        .setTitle("Import from code")
+        .setView(box)
+        .setPositiveButton("Import", null)
+        .setNegativeButton("Cancel", null)
+        .create()
+    var parsed: PlaylistShare.Result.Ok? = null
+    var importBtn: Button? = null
+
+    fun refresh() {
+        val raw = input.text.toString()
+        if (raw.isBlank()) {
+            parsed = null
+            preview.setTextColor(Prefs.DIM)
+            preview.text = "Paste a code from another AzureWaves user."
+            importBtn?.isEnabled = false
+            importBtn?.alpha = 0.45f
+            return
+        }
+        when (val r = PlaylistShare.decode(raw)) {
+            is PlaylistShare.Result.Ok -> {
+                parsed = r
+                preview.setTextColor(Prefs.INK)
+                val from = if (Prefs.isUid(r.senderUid)) "\nFrom ${r.senderUid}" else ""
+                preview.text = "${r.name}\n${r.tracks.size} ${if (r.tracks.size == 1) "song" else "songs"}$from"
+                importBtn?.isEnabled = true
+                importBtn?.alpha = 1f
+            }
+            is PlaylistShare.Result.Error -> {
+                parsed = null
+                preview.setTextColor(errorColor)
+                preview.text = r.message
+                importBtn?.isEnabled = false
+                importBtn?.alpha = 0.45f
+            }
+        }
+    }
+    input.addTextChangedListener(object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        override fun afterTextChanged(s: Editable?) {
+            refresh()
+        }
+    })
+    dialog.setOnShowListener {
+        importBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        importBtn?.setOnClickListener {
+            val r = parsed ?: return@setOnClickListener
+            val p = Store.importPlaylist(r.name, r.tracks)
+            dialog.dismiss()
+            Ui.toast(act, "Imported \"${p.name}\" · ${p.tracks.size} songs")
+            (act as? MainActivity)?.reload()
+        }
+        refresh()
+    }
+    dialog.show()
 }
 
 fun circleSwatch(act: Activity, color: Int, selected: Boolean, sizeDp: Int): View {
@@ -644,6 +809,21 @@ class PlaylistsScreen(private val act: MainActivity) {
                 }
             )
         )
+        addView(
+            actionsRow(
+                act,
+                listOf(
+                    Ui.pill(act, "Import from code", false, accent) { showImportPlaylistDialog(act) },
+                    Ui.pill(act, "Your UID: ${Prefs.uid().ifEmpty { "AW-????" }}", false, accent) {
+                        val uid = Prefs.uid()
+                        if (uid.isNotEmpty()) {
+                            copyToClipboard(act, "AzureWaves UID", uid)
+                            Ui.toast(act, "Your UID copied: $uid")
+                        }
+                    }
+                )
+            )
+        )
         rows.add(
             RowItem(
                 "Liked Songs", "${Store.favorites().size} songs", iconRes = R.drawable.ic_heart,
@@ -658,8 +838,10 @@ class PlaylistsScreen(private val act: MainActivity) {
                     onMore = {
                         AlertDialog.Builder(act)
                             .setTitle(p.name)
-                            .setItems(arrayOf("Rename", "Delete")) { _, which ->
+                            .setItems(arrayOf("Share", "Rename", "Delete")) { _, which ->
                                 if (which == 0) {
+                                    showSharePlaylistDialog(act, p)
+                                } else if (which == 1) {
                                     promptPlaylistName(act, "Rename playlist", p.name) { name ->
                                         Store.renamePlaylist(p.id, name)
                                         act.reload()
@@ -704,7 +886,7 @@ class PlaylistsScreen(private val act: MainActivity) {
                 )
             }
         } else if (Store.playlists().isEmpty()) {
-            rows.add(RowItem("No playlists yet", "Tap + New, or use ⋮ on a song to add it to a playlist.", isHeader = true))
+            rows.add(RowItem("No playlists yet", "Tap + New, or use ⋮ on a song to add it to a playlist. To import a friend's playlist, tap Import from code.", isHeader = true))
         }
         val adapter = SimpleAdapter<RowItem>(R.layout.item_track) { v, item, _ -> bindRow(act, v, item) }
         adapter.submit(rows)
@@ -753,6 +935,7 @@ fun playlistDetailScreen(act: MainActivity, playlistId: String): View {
                 Ui.pill(act, "Play", true, accent) { playTracks(act, tracks, 0) },
                 Ui.pill(act, "Shuffle", false, accent) { playTracks(act, tracks, 0, true) },
                 Ui.pill(act, "+ Add songs", false, accent) { showAddSongsDialog(act, p.id) },
+                Ui.pill(act, "Share", false, accent) { showSharePlaylistDialog(act, p) },
                 rename,
                 delete
             )
@@ -1084,6 +1267,17 @@ class SettingsScreen(private val act: MainActivity) {
         })
         root.addView(libSec)
 
+        // Sharing
+        val shareSec = section("Sharing", "Your short UID is shown to other users when you share a playlist.")
+        shareSec.addView(Ui.tv(act, Prefs.uid().ifEmpty { "AW-????" }, 18f, accent, medium = true).apply {
+            setPadding(0, Ui.dp(act, 2), 0, Ui.dp(act, 6))
+            setTextIsSelectable(true)
+        })
+        shareSec.addView(Ui.tv(act, "Share a playlist: Playlists › ⋮ › Share. Import one: Playlists › Import from code. Share codes work without internet.", 12.5f, Prefs.DIM).apply {
+            setLineSpacing(0f, 1.2f)
+        })
+        root.addView(shareSec)
+
         // About
         val about = section("About")
         val aboutRow = LinearLayout(act).apply {
@@ -1103,7 +1297,7 @@ class SettingsScreen(private val act: MainActivity) {
             setPadding(Ui.dp(act, 14), 0, 0, 0)
         }
         aboutText.addView(Ui.tv(act, "AzureWaves", 17f, Prefs.INK, medium = true))
-        aboutText.addView(Ui.tv(act, "Version 1.1.0 · Android", 12f, Prefs.DIM))
+        aboutText.addView(Ui.tv(act, "Version 1.2.0 · Android", 12f, Prefs.DIM))
         aboutText.addView(Ui.tv(act, "Made by Frz", 13f, accent, medium = true).apply {
             setPadding(0, Ui.dp(act, 4), 0, 0)
         })

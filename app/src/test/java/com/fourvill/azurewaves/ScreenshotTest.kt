@@ -104,6 +104,36 @@ class ScreenshotTest {
         capture(decor, "${suffix}_${decor.width}x${decor.height}")
     }
 
+    private fun findEditText(v: View?): android.widget.EditText? {
+        if (v == null) return null
+        if (v is android.widget.EditText) return v
+        if (v is ViewGroup) for (i in 0 until v.childCount) findEditText(v.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    private fun dismissDialog() {
+        org.robolectric.shadows.ShadowDialog.getLatestDialog()?.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun shotDialog(act: MainActivity, name: String) {
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        if (dialog == null) {
+            println("DIALOG $name MISSING")
+            return
+        }
+        val decor = dialog.window!!.decorView
+        val dm = act.resources.displayMetrics
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST)
+        )
+        decor.layout(0, 0, decor.measuredWidth, decor.measuredHeight)
+        println("DIALOG $name size=${decor.measuredWidth}x${decor.measuredHeight}")
+        if (decor.measuredWidth > 0 && decor.measuredHeight > 0) capture(decor, name)
+    }
+
     private fun runAll(suffix: String) {
         val act = launch()
         shot(act, "01_home_$suffix")
@@ -113,6 +143,19 @@ class ScreenshotTest {
         shot(act, "03_local_$suffix")
         act.showTab(3)
         shot(act, "04_playlists_$suffix")
+        com.fourvill.azurewaves.ui.showSharePlaylistDialog(act, Store.playlists().first())
+        shotDialog(act, "04b_share_$suffix")
+        dismissDialog()
+        com.fourvill.azurewaves.ui.showImportPlaylistDialog(act)
+        findEditText(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.window?.decorView)?.setText(
+            com.fourvill.azurewaves.data.PlaylistShare.encode("Trip", "AW-7K3M", sampleTracks.take(3))
+        )
+        shotDialog(act, "04c_import_$suffix")
+        dismissDialog()
+        com.fourvill.azurewaves.ui.showImportPlaylistDialog(act)
+        findEditText(org.robolectric.shadows.ShadowDialog.getLatestDialog()?.window?.decorView)?.setText("AWPL2.broken")
+        shotDialog(act, "04d_import_error_$suffix")
+        dismissDialog()
         act.open { com.fourvill.azurewaves.ui.playlistDetailScreen(act, Store.playlists().first().id) }
         shot(act, "05_playlist_detail_$suffix")
         act.open { com.fourvill.azurewaves.ui.likedSongsScreen(act) }

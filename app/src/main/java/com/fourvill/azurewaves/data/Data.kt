@@ -45,7 +45,9 @@ data class Track(
     fun bigArtwork(): String =
         if (isLocal) {
             if (albumId > 0) LibraryRepo.artUri(albumId).toString() else ""
-        } else thumbnail.replace("=w120-h120-l90-rj", "=w544-h544-l90-rj")
+        } else thumbnail
+            .replace("/mqdefault.jpg", "/hq720.jpg")
+            .replace("=w120-h120-l90-rj", "=w544-h544-l90-rj")
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -245,6 +247,18 @@ object Store {
 
     fun createPlaylist(name: String): Playlist {
         val p = Playlist(UUID.randomUUID().toString(), name.trim(), emptyList())
+        playlists = playlists + p
+        persist { it[K_PLAYLISTS] = encodePlaylists(playlists) }
+        return p
+    }
+
+    /** Saves a playlist that came from a share code as a new playlist. */
+    fun importPlaylist(name: String, tracks: List<Track>): Playlist {
+        val p = Playlist(
+            UUID.randomUUID().toString(),
+            name.trim().ifEmpty { "Imported playlist" },
+            tracks.distinctBy { it.id }
+        )
         playlists = playlists + p
         persist { it[K_PLAYLISTS] = encodePlaylists(playlists) }
         return p

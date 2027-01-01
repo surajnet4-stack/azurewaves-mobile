@@ -50,6 +50,25 @@ object Prefs {
     fun visitorData(): String? = s().getString("visitor_data", null)
     fun setVisitorData(v: String) = s().edit().putString("visitor_data", v).apply()
 
+    // ---- sharing uid (short id shown next to playlist share codes, like AW-7K3M) ----
+    val UID_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+
+    fun isUid(v: String): Boolean =
+        v.length == 7 && v.startsWith("AW-") && v.substring(3).all { it in UID_ALPHABET }
+
+    /** The user's own short UID. Made once on the phone (no account, no server) and kept. */
+    fun uid(): String {
+        if (!::sp.isInitialized) return ""
+        val saved = s().getString("uid", null)
+        if (saved != null && isUid(saved)) return saved
+        val rnd = java.security.SecureRandom()
+        val sb = StringBuilder("AW-")
+        repeat(4) { sb.append(UID_ALPHABET[rnd.nextInt(UID_ALPHABET.length)]) }
+        val id = sb.toString()
+        s().edit().putString("uid", id).apply()
+        return id
+    }
+
     // ---- widget / notification mirror ----
     fun widgetTitle(): String = w().getString("title", "AzureWaves") ?: "AzureWaves"
     fun widgetArtist(): String = w().getString("artist", "Nothing playing") ?: "Nothing playing"
