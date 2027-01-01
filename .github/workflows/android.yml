@@ -35,13 +35,17 @@ jobs:
           gradle-version: '8.14.3'
       - name: Build release APK
         run: gradle --no-daemon :app:assembleRelease
-      - name: Attach APK to release v1.1.0
+      - name: Attach APK to the release for this version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk AzureWaves-1.1.0.apk
-          gh release view v1.1.0 > /dev/null 2>&1 || gh release create v1.1.0 --title "AzureWaves Android v1.1.0" --notes "AzureWaves for Android 1.1.0"
-          gh release upload v1.1.0 AzureWaves-1.1.0.apk --clobber
+          VERSION=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
+          TAG="v$VERSION"
+          ASSET="AzureWaves-$VERSION.apk"
+          echo "version=$VERSION tag=$TAG asset=$ASSET"
+          cp app/build/outputs/apk/release/app-release.apk "$ASSET"
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "AzureWaves Android $TAG" --notes "AzureWaves for Android $VERSION"
+          gh release upload "$TAG" "$ASSET" --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: AzureWaves-release-apk

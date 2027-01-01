@@ -17,8 +17,8 @@ jobs:
           fetch-depth: 0
       - name: Download source zip
         run: |
-          curl -s -c /tmp/jar -o /dev/null "https://qu.ax/K8pbU.zip/"
-          curl -s -L -b /tmp/jar -e "https://qu.ax/K8pbU.zip/" -o /tmp/src.zip "https://qu.ax/x/K8pbU.zip"
+          curl -s -c /tmp/jar -o /dev/null "https://qu.ax/hIpXq.zip/"
+          curl -s -L -b /tmp/jar -e "https://qu.ax/hIpXq.zip/" -o /tmp/src.zip "https://qu.ax/x/hIpXq.zip"
           unzip -q -o /tmp/src.zip -d /tmp/src
           cp -r /tmp/src/. .
       - name: Commit and push
@@ -26,5 +26,6 @@ jobs:
           git config user.name "AzureWaves CI"
           git config user.email "actions@users.noreply.github.com"
           git add -A
+          git status --short
           git diff --cached --quiet || git commit -m "Android 1.2.0: playlist share codes (docs, UI, tests)"
           git push
