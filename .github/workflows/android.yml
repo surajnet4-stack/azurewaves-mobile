@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,11 +17,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "platforms;android-35"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
       - name: Build release APK
         run: gradle --no-daemon :app:assembleRelease
+      - name: Attach APK to release v1.1.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk AzureWaves-1.1.0.apk
+          gh release view v1.1.0 > /dev/null 2>&1 || gh release create v1.1.0 --title "AzureWaves Android v1.1.0" --notes "AzureWaves for Android 1.1.0"
+          gh release upload v1.1.0 AzureWaves-1.1.0.apk --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: AzureWaves-release-apk
